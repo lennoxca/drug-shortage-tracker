@@ -7,25 +7,38 @@ shortage episodes? The first question depends on how we handle reports that
 are still open. The second depends on whether we count separate packages of
 the same drug more than once.
 
-## What the December 2026 export showed
+## Results for December 23, 2026
 
-The original analysis reported a median duration of **58 days**. The estimated
-share still open after one year was **9.3%** when follow-up stopped at each
-report's last update, versus **11.1%** when all open reports were assumed to
-continue to the latest update in the export. That is a **1.8 percentage point**
-difference.
+The [cleaning audit](results/cleaning_audit.csv) starts with 27,000 reports.
+After validation and deduplication, there are **22,705 distinct episodes**:
+21,314 resolved and 1,391 still open. Counting only resolved episodes gives
+a median of 56 days. Including follow-up for open reports with Kaplan–Meier
+gives a median of **58 days**.
 
-The original analysis reported 35 days for shipping delays and 84 days for
-shortages related to manufacturing standards. These are descriptive comparisons,
-not evidence that the reason caused the difference.
+| How open reports are handled | Median duration | Estimated share still open after a year |
+| --- | ---: | ---: |
+| Stop at each report's last update | 58 days | 9.4% |
+| Assume each stayed open until December 23 | 60 days | 11.2% |
 
-![Original Kaplan–Meier estimates by reported reason](survival.png)
+Of the open reports, 433 had not been updated in over two years. The second
+row shows how much the result changes if those and all other open reports
+are treated as current. It is a sensitivity check, not a forecast.
 
-**Snapshot note:** The figures, chart and linked dashboard are from the earlier
-analysis. The original export is not in Git. The updated scripts validate dates
-before removing duplicates and use the same episodes for all outputs. Rerun the
-original CSV to confirm the figures and refresh Tableau before treating them as
-results of the revised method.
+The [survival estimates](results/survival_summary.csv) show a median of
+35 days for shipping delays and 84 days for manufacturing standards. These
+are descriptive comparisons, not evidence of causation.
+
+![Kaplan–Meier estimates by reported reason, December 23, 2026](survival.png)
+
+The [ranking](results/top_10.csv) counts episodes rather than days. The top
+three DINs were APO-LANSOPRAZOLE (37), VIADERM KC CRM (34) and APO NAPROXEN
+TAB 500MG (31). The [resolved-only chart](reasons.png) answers a different
+question: how long did the shortages with a known end date last?
+
+**Tableau:** The linked workbook uses the earlier 22,708-row analysis and
+has not been refreshed. Use the revised CSV below to update it. The source
+export is not in Git. To verify that you have the same snapshot, compare
+its SHA-256 with `3c60d4b27891c69fa904274378bc03f6bee8868c413c492a590fbfaa65766c27`.
 
 ## Reproduce the analysis
 

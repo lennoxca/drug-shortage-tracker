@@ -1,49 +1,51 @@
-import pandas as pd
+"""Count distinct shortage episodes by drug and summarize completed durations."""
 import matplotlib.pyplot as plt
+from prepare import arguments, load_episodes
 
-# Skip the disclaimer line. Text keeps the leading zeros in drug numbers.
-df = pd.read_csv("data/shortage_report_export.csv", skiprows=1, dtype=str)
 
-# Work out how many days each shortage lasted.
-start = pd.to_datetime(df["Actual start date"], errors="coerce")
-end = pd.to_datetime(df["Actual end date"], errors="coerce")
-df["days"] = (end - start).dt.days
+def rank_drugs(data):
+    """Count episodes, not package reports. Break ties by drug number."""
+    grouped = data.groupby("Drug number", sort=True)
+    ranking = grouped.agg(Episodes=("Start date", "size"), Resolved=("Ended", "sum"),
+                           Brand=("Brand", "first"))
+    ranking["Open"] = ranking["Episodes"] - ranking["Resolved"]
+    ranking = ranking.reset_index().sort_values(["Episodes", "Drug number"], ascending=[False, True])
+    ranking.insert(0, "Rank", ranking["Episodes"].rank(method="min", ascending=False).astype(int))
+    return ranking.reset_index(drop=True)
 
-# Keep finished shortages with usable dates.
-resolved = df[(df["Shortage status"] == "Resolved") & (df["days"] >= 0)]
-print("All reports:", len(df))
-print("Finished, with usable dates:", len(resolved))
 
-# Fact 1: a typical shortage is much shorter than the average suggests.
-print("\nAverage days:", round(resolved["days"].mean()))
-print("Median days:", round(resolved["days"].median()))
-print("Longer than a year:", f"{(resolved['days'] > 365).mean():.0%}")
+def run(data, output):
+    output.mkdir(parents=True, exist_ok=True)
+    cutoff = data["Reporting date"].iat[0]
+    ranking = rank_drugs(data)
+    ranking["Reporting date"] = cutoff
+    ranking.to_csv(output / "drug_ranking.csv", index=False)
+    print(f"Reporting date: {cutoff.date()} | {len(data):,} distinct shortages")
+    print("Most frequent shortages by drug number:")
+    print(ranking.head(10).to_string(index=False))
+    opened = data.loc[~data["Ended"]]
+    stale = (cutoff - opened["Last updated"]).dt.days.gt(730)
+    print(f"Open: {len(opened):,} | Last updated more than 730 days ago: {stale.sum():,}")
+    finished = data.loc[data["Ended"]]
+    if finished.empty:
+        print("No resolved episodes; skipping the completed-duration chart.")
+        return
+    print(f"Resolved: {len(finished):,} | Median duration: {finished['Observed days'].median():g} days")
+    by_reason = finished.groupby("Reason")["Observed days"].agg(episodes="size", median_days="median")
+    top = by_reason.sort_values("episodes", ascending=False).head(5).sort_values("median_days")
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    bars = ax.barh(top.index, top["median_days"], color="#257de0", height=0.6)
+    ax.bar_label(bars, fmt="%.0f days", padding=4)
+    ax.set_title("Median duration for the five most common reasons", loc="left")
+    ax.set_xlabel("Days · resolved shortages only")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.margins(x=0.2)
+    fig.text(0.01, 0.01, f"Health Product Shortages Canada · reporting date {cutoff.date()}", fontsize=9)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(output / "reasons.png", dpi=180)
+    plt.close(fig)
 
-# Fact 2: why shortages happen, and how long each kind lasts.
-reasons = resolved.groupby("Reason")["days"].agg(reports="count", median_days="median")
-reasons = reasons.sort_values("reports", ascending=False)
-print("\n", reasons.head(5).to_string())
 
-# Fact 3: many open reports have not been updated for a long time.
-still_open = df[df["Shortage status"] == "Actual shortage"]
-updated = pd.to_datetime(still_open["Date Updated"])
-latest = pd.to_datetime(df["Date Updated"]).max()
-old = (latest - updated).dt.days > 730
-print("\nStill in shortage:", len(still_open))
-print("Not updated in over 2 years:", old.sum(), f"({old.mean():.0%})")
-
-# Chart: median length for the 5 most common reasons.
-top = reasons.head(5).sort_values("median_days")
-labels = top.index.str.rstrip(".").str.replace(" (Please describe in comments)", "", regex=False)
-labels = labels.str.replace("Requirements related to complying with good manufacturing practices", "Meeting manufacturing standards")
-fig, ax = plt.subplots(figsize=(9, 4))
-bars = ax.barh(labels, top["median_days"], color="#257de0", height=0.6)
-ax.bar_label(bars, fmt="%.0f days", padding=4)
-ax.set_title("How long drug shortages in Canada usually last, by reason", loc="left")
-ax.set_xlabel("Median days, finished shortages only")
-ax.spines[["top", "right"]].set_visible(False)
-ax.margins(x=0.15)
-fig.text(0.01, 0.01, "Source: Health Product Shortages Canada", fontsize=8, color="gray")
-fig.tight_layout(rect=(0, 0.03, 1, 1))
-fig.savefig("reasons.png", dpi=200)
-print("\nSaved chart to reasons.png")
+if __name__ == "__main__":
+    args = arguments(__doc__)
+    run(load_episodes(args.input, args.as_of)[0], args.output)

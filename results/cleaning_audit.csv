@@ -1,0 +1,9 @@
+Step,Rows
+Raw reports,27000
+Other status,770
+Missing drug number,4
+Invalid or out-of-range start,2631
+Updated after cutoff,0
+Missing or invalid observation end,6
+Duplicate episodes,884
+Included episodes,22705
